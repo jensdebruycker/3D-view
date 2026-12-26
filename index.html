@@ -274,6 +274,7 @@ SOFTWARE.
         const urlParams = new URLSearchParams(window.location.search);
 
         // Added settings:
+        //   quality=2         render resolution (1 = fastest, 3 = sharpest)
         //   controls=false    hides the menu and theme button (drag/scroll still work)
         //   up=z              for CAD exports where Z is up (Siemens NX and others)
         //   view=iso|front|back|left|right|top   starting camera position,
@@ -357,7 +358,14 @@ SOFTWARE.
         }
         updateProjection();
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-        renderer.setSize(window.innerWidth, window.innerHeight);
+        // Draw at the screen's real resolution, and at least 2x so thin edges stay crisp
+        const quality = parseFloat(urlParams.get('quality')) || 2;
+        function updateResolution() {
+            const ratio = Math.max(window.devicePixelRatio * Math.min(1, quality), quality);
+            renderer.setPixelRatio(THREE.MathUtils.clamp(ratio, 0.5, 3));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        updateResolution();
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1;
         document.body.appendChild(renderer.domElement);
@@ -596,7 +604,7 @@ SOFTWARE.
 
         window.addEventListener('resize', () => {
             updateProjection();
-            renderer.setSize(window.innerWidth, window.innerHeight);
+            updateResolution();
         }, false);
 
         const menu = document.getElementById('menu');
