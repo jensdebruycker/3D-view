@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<!--
+Modified from https://github.com/Abhinay1997/Notion3DViewer
+
+MIT License
+
+Copyright (c) 2025 Naga Sai Abhinay Devarinti
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notion 3D Viewer</title>
+    <style>
+        :root {
+            --bg-color: #f0f0f0;
+            --menu-bg-color: linear-gradient(135deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.2));
+            --text-color: #333;
+            --border-color: rgba(255, 255, 255, 0.5);
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --checkbox-bg: #fff;
+            --selected-border-color: #fff;
+            --selected-shadow-color: #333;
+        }
+        body.dark-mode {
+            --bg-color: #000000;
+            --menu-bg-color: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
+            --text-color: #fff;
+            --border-color: rgba(255, 255, 255, 0.2);
+            --shadow-color: rgba(0, 0, 0, 0.2);
+            --checkbox-bg: #555;
+            --selected-border-color: #2c2c2c;
+            --selected-shadow-color: #f0f0f0;
+        }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            transition: background-color 0.3s ease;
+        }
+        canvas {
+            display: block;
+        }
+        .glass-ui {
+            background: var(--menu-bg-color);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px); /* For Safari */
+            border-radius: 16px;
+            box-shadow: 0 8px 32px 0 var(--shadow-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            transition: all 0.3s ease;
+        }
+        #menu {
+            position: absolute;
+            top: 16px;
+            left: 16px;
+            overflow: hidden;
+        }
+        #menu-toggle {
+            cursor: pointer;
+            padding: 12px 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-weight: 250;
+            font-size: 16px;
+        }
+        #menu-toggle::after {
+            content: '▶';
+            display: inline-block;
+            font-size: 0.8em;
+            margin-left: 8px;
+            transition: transform 0.3s ease;
+        }
+        #menu.open #menu-toggle::after {
+            transform: rotate(90deg);
+        }
+        #menu-content {
+            max-height: 0;
+            opacity: 0;
+            visibility: hidden;
+            transition: max-height 0.3s ease, opacity 0.3s ease, visibility 0.3s ease, padding 0.3s ease;
+            padding: 0 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        #menu.open #menu-content {
+            max-height: 400px; /* Adjust as needed */
+            opacity: 1;
+            visibility: visible;
+            padding: 0 16px 16px 16px;
+        }
+        .menu-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 250;
+        }
+        input[type="checkbox"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background-color: var(--checkbox-bg);
+            margin: 0;
+            font: inherit;
+            width: 1.15em;
+            height: 1.15em;
+            border: 0.15em solid currentColor;
+            border-radius: 0.3em;
+            transform: translateY(-0.075em);
+            display: grid;
+            place-content: center;
+            cursor: pointer;
+        }
+        input[type="checkbox"]::before {
+            content: "";
+            width: 0.65em;
+            height: 0.65em;
+            transform: scale(0);
+            transition: 120ms transform ease-in-out;
+            box-shadow: inset 1em 1em var(--text-color);
+            transform-origin: bottom left;
+            clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+        }
+        input[type="checkbox"]:checked::before {
+            transform: scale(1);
+        }
+        #color-picker {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .color-box {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+            border-radius: 16px;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            border: 2px solid transparent;
+        }
+        .color-box:hover {
+            transform: scale(1.1);
+        }
+        .color-box.selected {
+            border-color: var(--selected-border-color);
+            box-shadow: 0 0 0 2px var(--selected-shadow-color);
+        }
+        #theme-toggle {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            cursor: pointer;
+            width: 24px;
+            height: 24px;
+            color: var(--text-color);
+        }
+        #theme-toggle .sun, #theme-toggle .moon {
+            position: absolute;
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        #theme-toggle .sun {
+            opacity: 0;
+            transform: translateY(10px);
+            stroke: orange;
+            fill: orange;
+        }
+        #theme-toggle .moon {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        body.dark-mode #theme-toggle .sun {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        body.dark-mode #theme-toggle .moon {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        /* controls=false: hide the menu and the theme button */
+        body.no-controls #menu,
+        body.no-controls #theme-toggle {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="title"></div>
+    <div id="loading-indicator"></div>
+    <div id="error-message"></div>
+    <div id="upload-ui" class="glass-ui" style="display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 20px; text-align: center;">
+        <h2 style="margin-top: 0; font-weight: 250;">Load 3D Model</h2>
+        <p style="font-size: 14px; font-weight: 250;">Select a GLB/GLTF file (or a ZIP with textures) or paste a URL.</p>
+        <input type="file" id="file-input" accept=".glb,.gltf,.zip" style="margin-bottom: 10px; display: block; margin-left: auto; margin-right: auto;">
+        <p style="font-size: 12px; font-weight: 250;">or</p>
+        <input type="text" id="url-input" placeholder="Paste model URL" style="width: 80%; margin-bottom: 10px; padding: 5px; border-radius: 5px; border: 1px solid var(--border-color); background: var(--checkbox-bg); color: var(--text-color);">
+        <button id="load-button" style="padding: 8px 16px; border-radius: 8px; border: none; background-color: var(--text-color); color: var(--bg-color); cursor: pointer;">Load</button>
+    </div>
+    <div id="theme-toggle">
+        <svg class="sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+        <svg class="moon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+    </div>
+    <div id="menu" class="glass-ui">
+        <div id="menu-toggle">Controls</div>
+        <div id="menu-content">
+            <div class="menu-item">
+                <input type="checkbox" id="show-surface" checked>
+                <label for="show-surface">Show Surface</label>
+            </div>
+            <div class="menu-item">
+                <input type="checkbox" id="show-lighting" checked>
+                <label for="show-lighting">Lighting</label>
+            </div>
+            <div class="menu-item">
+                <input type="checkbox" id="show-environment" checked>
+                <label for="show-environment">Environment</label>
+            </div>
+            <div class="menu-item">
+                <input type="checkbox" id="auto-rotate">
+                <label for="auto-rotate">Auto Rotate</label>
+            </div>
+            <div class="menu-item">
+                <input type="checkbox" id="show-wireframe">
+                <label for="show-wireframe">Show Wireframe</label>
+            </div>
+            <div class="menu-item">
+                <label>Color:</label>
+                <div id="color-picker">
+                    <div class="color-box selected" data-color="0x000000" style="background-color: #000000"></div>
+                    <div class="color-box" data-color="0xff0000" style="background-color: #ff0000"></div>
+                    <div class="color-box" data-color="0x00ff00" style="background-color: #00ff00"></div>
+                    <div class="color-box" data-color="0x0000ff" style="background-color: #0000ff"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script async src="https://unpkg.com/es-module-shims@1.10.0/dist/es-module-shims.js"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.module.js",
+            "three/examples/jsm/loaders/GLTFLoader.js": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/loaders/GLTFLoader.js",
+            "three/examples/jsm/controls/OrbitControls.js": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/controls/OrbitControls.js",
+            "three/examples/jsm/loaders/RGBELoader.js": "https://cdn.jsdelivr.net/npm/three@0.158.0/examples/jsm/loaders/RGBELoader.js"
+        }
+    }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+        import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+        import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+
+        const urlParams = new URLSearchParams(window.location.search);
+
+        // Added settings:
+        //   controls=false    hides the menu and theme button (drag/scroll still work)
+        //   up=z              for CAD exports where Z is up (Siemens NX and others)
+        //   view=iso|front|back|left|right|top   starting camera position
+        //   background=false  keeps environment reflections, hides the photo
+        const upAxis = urlParams.get('up') === 'z' ? 'z' : 'y';
+        const showBackground = urlParams.get('background') !== 'false';
+        document.body.classList.toggle('no-controls', urlParams.get('controls') === 'false');
+
+        const VIEWS = {
+            front: [0, 0, 1],
+            back: [0, 0, -1],
+            left: [-1, 0, 0],
+            right: [1, 0, 0],
+            top: [0, 1, 0.001],
+            iso: [1, 0.8, 1]
+        };
+        const viewDirection = new THREE.Vector3(...(VIEWS[urlParams.get('view')] || VIEWS.front)).normalize();
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        const ambientLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.5);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 2.5);
+        directionalLight.position.set(1, 1, 1).normalize();
+        scene.add(directionalLight);
+
+        let environmentTexture = null;
+        let modelLoaded = false;
+        let envMapLoaded = false;
+
+        new RGBELoader()
+            .load('https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/royal_esplanade_1k.hdr', (texture) => {
+                environmentTexture = texture;
+                environmentTexture.mapping = THREE.EquirectangularReflectionMapping;
+                envMapLoaded = true;
+                applyControlDefaults();
+            }, undefined, () => {
+                // Still apply the other settings if the environment image is unavailable
+                envMapLoaded = true;
+                applyControlDefaults();
+            });
+
+        const wireframeHelpers = [];
+        const originalMaterials = new Map();
+        let currentModel = null;
+        const loadingManager = new THREE.LoadingManager();
+        const loader = new GLTFLoader(loadingManager);
+
+        function loadModel(url, file) {
+            if (currentModel) {
+                scene.remove(currentModel);
+                wireframeHelpers.length = 0;
+                originalMaterials.clear();
+                if (window.objectURLs) {
+                    window.objectURLs.forEach(url => URL.revokeObjectURL(url));
+                }
+                window.objectURLs = [];
+            }
+            
+            modelLoaded = false;
+
+            document.getElementById('upload-ui').style.display = 'none';
+            document.getElementById('menu').style.display = 'block';
+
+            if (file && file.name.endsWith('.zip')) {
+                console.log('Processing ZIP file...');
+                const zip = new JSZip();
+                zip.loadAsync(file).then(zipFiles => {
+                    console.log('ZIP file loaded successfully.');
+                    const fileMap = new Map();
+                    const objectURLs = [];
+                    let modelFile = null;
+                    let modelBasePath = '';
+
+                    const filePromises = [];
+                    console.log('Iterating through files in ZIP:');
+                    for (const filename in zipFiles.files) {
+                        if (filename.startsWith('__MACOSX/')) {
+                            console.log('- Skipping __MACOSX file:', filename);
+                            continue;
+                        };
+
+                        const zipEntry = zipFiles.files[filename];
+                        if (zipEntry.dir) {
+                            console.log('- Skipping directory:', filename);
+                            continue;
+                        }
+                        
+                        console.log('  - Processing file:', filename);
+
+                        if (!modelFile && (filename.toLowerCase().endsWith('.gltf') || filename.toLowerCase().endsWith('.glb'))) {
+                            modelFile = filename;
+                            const pathParts = filename.split('/');
+                            pathParts.pop();
+                            modelBasePath = pathParts.length > 0 ? pathParts.join('/') + '/' : '';
+                            console.log(`    > Model file found: ${modelFile}`);
+                            console.log(`    > Model base path set to: "${modelBasePath}"`);
+                        }
+
+                        filePromises.push(zipEntry.async('blob').then(blob => {
+                            const url = URL.createObjectURL(blob);
+                            console.log(`    > Created blob URL for ${filename}: ${url}`);
+                            fileMap.set(filename, url);
+                            objectURLs.push(url);
+                        }));
+                    }
+
+                    Promise.all(filePromises).then(() => {
+                        console.log('All file blobs created and mapped.');
+                        if (!modelFile) {
+                            console.error("No GLTF/GLB model file found in the zip.");
+                            document.getElementById('error-message').textContent = 'No GLTF/GLB file found in the zip archive.';
+                            document.getElementById('error-message').style.display = 'block';
+                            document.getElementById('upload-ui').style.display = 'block';
+                            document.getElementById('menu').style.display = 'none';
+                            return;
+                        }
+
+                        window.objectURLs = objectURLs;
+                        console.log('Final file map:', new Map(fileMap));
+
+                        loadingManager.setURLModifier(path => {
+                            console.log(`--- URL Modifier ---`);
+                            console.log(`Original path requested by loader: "${path}"`);
+
+                            if (path.startsWith('blob:')) {
+                                console.log(`Path is a blob, returning as is.`);
+                                console.log(`--------------------`);
+                                return path;
+                            }
+
+                            const requestedFilename = path.split('/').pop().split('\\').pop();
+                            console.log(`Requested filename: "${requestedFilename}"`);
+
+                            for (const [zipPath, blobUrl] of fileMap.entries()) {
+                                if (zipPath.endsWith(requestedFilename)) {
+                                    console.log(`Found matching file in zip: "${zipPath}". Returning its blob URL: ${blobUrl}`);
+                                    console.log(`--------------------`);
+                                    return blobUrl;
+                                }
+                            }
+
+                            console.log(`No matching file found for "${requestedFilename}". Returning original path.`);
+                            console.log(`--------------------`);
+                            return path;
+                        });
+
+                        const modelUrl = fileMap.get(modelFile);
+                        console.log(`Loading model from URL: ${modelUrl}`);
+                        loadGLTF(modelUrl);
+                    });
+                });
+            } else {
+                loadGLTF(url);
+            }
+        }
+
+        function loadGLTF(url) {
+            loader.load(url, (gltf) => {
+                currentModel = new THREE.Group();
+                currentModel.add(gltf.scene);
+                if (upAxis === 'z') currentModel.rotation.x = -Math.PI / 2;
+                scene.add(currentModel);
+                const box = new THREE.Box3().setFromObject(currentModel);
+                const center = box.getCenter(new THREE.Vector3());
+                currentModel.position.sub(center);
+                const size = box.getSize(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z);
+                // Fit the whole model in view from any angle, in wide or narrow embeds
+                const halfFov = camera.fov * (Math.PI / 180) / 2;
+                const halfFovX = Math.atan(Math.tan(halfFov) * camera.aspect);
+                const cameraZ = size.length() / 2 / Math.sin(Math.min(halfFov, halfFovX));
+                camera.position.copy(viewDirection).multiplyScalar(cameraZ);
+                // Match the clipping range to the model size so small parts can be viewed close up
+                camera.near = maxDim / 1000;
+                camera.far = maxDim * 100;
+                camera.updateProjectionMatrix();
+                controls.update();
+
+                gltf.scene.traverse((child) => {
+                    if (child.isMesh) {
+                        originalMaterials.set(child, child.material);
+                        const edges = new THREE.EdgesGeometry(child.geometry);
+                        const wireframe = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x000000 }));
+                        wireframe.visible = false;
+                        child.add(wireframe);
+                        wireframeHelpers.push(wireframe);
+                    }
+                });
+                modelLoaded = true;
+                applyControlDefaults();
+            }, undefined, (error) => {
+                console.error('An error happened during GLTF loading:', error);
+                const errorMessage = document.getElementById('error-message');
+                errorMessage.textContent = 'Failed to load model. Check console for details.';
+                errorMessage.style.display = 'block';
+                document.getElementById('upload-ui').style.display = 'block';
+                document.getElementById('menu').style.display = 'none';
+            });
+        }
+
+        const modelUrl = urlParams.get('modelUrl');
+
+        if (modelUrl) {
+            loadModel(modelUrl);
+        } else {
+            document.getElementById('upload-ui').style.display = 'block';
+            document.getElementById('menu').style.display = 'none';
+            camera.position.z = 5;
+        }
+
+        document.getElementById('file-input').addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (file) {
+                console.log('File selected:', file.name);
+                if (file.name.endsWith('.zip')) {
+                    console.log('ZIP file detected, calling loadModel directly.');
+                    loadModel(null, file);
+                } else {
+                    console.log('Non-ZIP file detected, using FileReader.');
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        loadModel(e.target.result, file);
+                    };
+                    reader.readAsDataURL(file);
+                }
+            }
+        });
+
+        document.getElementById('load-button').addEventListener('click', function() {
+            const url = document.getElementById('url-input').value;
+            if (url) {
+                loadModel(url);
+            }
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }, false);
+
+        const menu = document.getElementById('menu');
+        const menuToggle = document.getElementById('menu-toggle');
+        menuToggle.addEventListener('click', () => {
+            menu.classList.toggle('open');
+        });
+
+        menu.addEventListener('mousedown', (e) => e.stopPropagation());
+        menu.addEventListener('touchstart', (e) => e.stopPropagation());
+
+        const closeMenu = () => {
+            if (menu.classList.contains('open')) {
+                menu.classList.remove('open');
+            }
+        };
+
+        window.addEventListener('mousedown', closeMenu);
+        window.addEventListener('touchstart', closeMenu);
+
+        const showWireframeCheckbox = document.getElementById('show-wireframe');
+        showWireframeCheckbox.addEventListener('change', (event) => {
+            const isVisible = event.target.checked;
+            for (const helper of wireframeHelpers) {
+                helper.visible = isVisible;
+            }
+        });
+
+        const showSurfaceCheckbox = document.getElementById('show-surface');
+        showSurfaceCheckbox.addEventListener('change', (event) => {
+            const isVisible = event.target.checked;
+            for (const [mesh, material] of originalMaterials.entries()) {
+                mesh.material.visible = isVisible;
+            }
+        });
+
+        const showLightingCheckbox = document.getElementById('show-lighting');
+        showLightingCheckbox.addEventListener('change', (event) => {
+            directionalLight.visible = event.target.checked;
+        });
+
+        const showEnvironmentCheckbox = document.getElementById('show-environment');
+        showEnvironmentCheckbox.addEventListener('change', (event) => {
+            const show = event.target.checked;
+            scene.background = show && showBackground ? environmentTexture : null;
+            scene.environment = show ? environmentTexture : null;
+        });
+
+        const autoRotateCheckbox = document.getElementById('auto-rotate');
+        autoRotateCheckbox.addEventListener('change', (event) => {
+            controls.autoRotate = event.target.checked;
+        });
+
+        const colorBoxes = document.querySelectorAll('.color-box');
+        colorBoxes.forEach(box => {
+            box.addEventListener('click', (event) => {
+                colorBoxes.forEach(b => b.classList.remove('selected'));
+                const selectedBox = event.currentTarget;
+                selectedBox.classList.add('selected');
+                const color = parseInt(selectedBox.dataset.color);
+                for (const helper of wireframeHelpers) {
+                    helper.material.color.setHex(color);
+                }
+            });
+        });
+
+        const themeToggle = document.getElementById('theme-toggle');
+        function setTheme(isDark) {
+            document.body.classList.toggle('dark-mode', isDark);
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+        }
+
+        themeToggle.addEventListener('click', (e) => {
+            e.stopPropagation(); // Prevent menu from closing
+            const isDark = document.body.classList.contains('dark-mode');
+            setTheme(!isDark);
+        });
+        themeToggle.addEventListener('mousedown', (e) => e.stopPropagation());
+        themeToggle.addEventListener('touchstart', (e) => e.stopPropagation());
+
+        function applyControlDefaults() {
+            if (!modelLoaded || !envMapLoaded) return;
+
+            console.log("Applying control defaults and URL parameters.");
+
+            // Set initial states based on URL or defaults, then dispatch change events
+            const surfaceParam = urlParams.get('surface');
+            showSurfaceCheckbox.checked = surfaceParam !== null ? surfaceParam === 'true' : true; // Default to true
+            showSurfaceCheckbox.dispatchEvent(new Event('change'));
+
+            const wireframeParam = urlParams.get('wireframe');
+            showWireframeCheckbox.checked = wireframeParam !== null ? wireframeParam === 'true' : false; // Default to false
+            showWireframeCheckbox.dispatchEvent(new Event('change'));
+
+            const lightingParam = urlParams.get('lighting');
+            showLightingCheckbox.checked = lightingParam !== null ? lightingParam === 'true' : true; // Default to true
+            showLightingCheckbox.dispatchEvent(new Event('change'));
+
+            const environmentParam = urlParams.get('environment');
+            showEnvironmentCheckbox.checked = environmentParam !== null ? environmentParam === 'true' : false; // Default to false
+            showEnvironmentCheckbox.dispatchEvent(new Event('change'));
+
+            const autoRotateParam = urlParams.get('autorotate');
+            autoRotateCheckbox.checked = autoRotateParam !== null ? autoRotateParam === 'true' : false; // Default to false
+            autoRotateCheckbox.dispatchEvent(new Event('change'));
+
+            const colorParam = urlParams.get('color');
+            if (colorParam) {
+                const colorBox = document.querySelector(`.color-box[data-color="0x${colorParam}"]`);
+                if (colorBox) {
+                    colorBox.dispatchEvent(new Event('click'));
+                } else {
+                    // If URL color is invalid, default to black
+                    document.querySelector('.color-box[data-color="0x000000"]').dispatchEvent(new Event('click'));
+                }
+            } else {
+                // Default to black if no color param
+                document.querySelector('.color-box[data-color="0x000000"]').dispatchEvent(new Event('click'));
+            }
+        }
+
+        const themeParam = urlParams.get('theme');
+        const savedTheme = localStorage.getItem('theme');
+        if (themeParam) {
+            setTheme(themeParam === 'dark');
+        } else if (savedTheme) {
+            setTheme(savedTheme === 'dark');
+        } else {
+            setTheme(true);
+        }
+
+    </script>
+</body>
+</html>
